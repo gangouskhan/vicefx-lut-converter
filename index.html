@@ -1,0 +1,556 @@
+<!DOCTYPE html>
+<html lang="en-GB">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="dark">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src blob: data:; connect-src 'none'; base-uri 'none'; form-action 'none'">
+<title>ViceFX LUT Converter</title>
+<meta name="description" content="Convert .cube files and ReShade PNG strips into a ViceFX film pack for PS5. Colour processing runs on your device.">
+<meta name="theme-color" content="#0d1117">
+<style>
+*{box-sizing:border-box}
+:root{font:16px/1.45 system-ui,sans-serif;background:#0d1117;color:#f4f6fa;--sub:#a8b4c1;--accent:#90e7d3;--rule:#303a45;--mono:ui-monospace,"SFMono-Regular",Consolas,monospace}
+body{margin:0;background:radial-gradient(ellipse at 77% -10%,#162730 0,transparent 52%);min-height:100vh}
+main{width:min(1080px,92%);margin:0 auto;padding:32px 0 48px}
+header,.row,.line,footer{display:flex;align-items:center;justify-content:space-between;gap:16px}
+header{padding-bottom:20px;border-bottom:1px solid var(--rule)}
+.brand{font-size:15px;font-weight:700;display:flex;gap:12px;align-items:center}
+.mini,footer,code,.micro{font:12px/1.5 var(--mono)}
+.mini{color:var(--accent);text-transform:uppercase;letter-spacing:1.2px}
+.badge{display:flex;align-items:center;gap:7px;font-size:13px;color:var(--sub)}
+svg{vertical-align:middle}
+h1,h2,h3,p{margin:0}
+h1{font-size:clamp(2.1rem,5.5vw,3.55rem);letter-spacing:-.05em;line-height:1.12;font-weight:650;margin:30px 0 10px}
+h2{font-weight:620;font-size:1.13rem;letter-spacing:-.025em}
+h3{font-weight:620;font-size:1rem}
+p,.hint,li{color:var(--sub)}
+.lead{margin-bottom:27px}
+.grid{display:grid;grid-template-columns:minmax(0,1.52fr) minmax(0,1fr);align-items:start;gap:18px}
+.panel{border:1px solid var(--rule);border-radius:18px;background:#151c25;padding:23px;min-width:0}
+.side{background:linear-gradient(170deg,#1a2630,#161d25)}
+button,input,select{font:inherit}
+button,select{cursor:pointer}
+button{appearance:none;border:none;border-radius:10px;padding:11px 17px;background:#273744;color:#eceff6;font-weight:600;font-size:.9rem}
+button:disabled{opacity:.48;cursor:default}
+button:not(:disabled):hover{filter:brightness(1.15)}
+:focus-visible{outline:2px solid #fff;outline-offset:3px}
+.link{background:none;font-weight:500;color:var(--accent);font-size:.84rem;padding:3px 0;text-decoration:underline;text-underline-offset:4px;text-decoration-color:#52756c}
+#drop{border:1px dashed #526876;background:#10171f;border-radius:12px;text-align:center;display:flex;flex-direction:column;justify-content:center;align-items:center;gap:9px;min-height:243px;margin:19px 0 16px;padding:24px 12px}
+#drop.over{border-color:var(--accent);background:#1e3637}
+#drop svg{margin-bottom:4px}
+#pick{position:relative;display:flex;align-items:center;justify-content:center;overflow:hidden;min-height:50px;width:min(100%,238px);border-radius:12px;background:#90e7d3;color:#12372f;cursor:pointer;font-size:16px;font-weight:675;margin:8px 0}
+#files{position:absolute;display:block;inset:0;opacity:0;width:100%;height:100%;font-size:18px;cursor:pointer;touch-action:manipulation}
+#files::file-selector-button{width:100%;height:100%;cursor:pointer}
+#pick:focus-within{outline:2px solid #fff;outline-offset:4px}
+#pick:has(input:disabled){opacity:.65}
+#pick:hover,#build[href]:hover{filter:brightness(1.06)}
+#build{border-radius:12px;text-decoration:none;min-height:50px;cursor:pointer}
+#build[aria-disabled=true]{opacity:.5;cursor:default;pointer-events:none}
+#share{width:100%;margin-top:10px;min-height:48px;font-size:16px}
+#sharehelp{margin-top:9px;text-align:center}
+.attention{padding:18px 20px;margin-bottom:18px;background:#1a3241;border:1px solid #497a8b;border-radius:16px}
+.attention p{margin:6px 0;color:#e3ecf4}
+.attention a{color:var(--accent);overflow-wrap:anywhere}
+.hint,.note,li{font-size:.85rem}
+.note{margin:11px 0;color:#fac592}
+.micro{color:var(--sub);font-size:12px}
+label{display:block;font-size:.87rem;font-weight:580}
+select,input[type=text]{color:#f0f3f6;border:1px solid #41515f;background:#10161e;border-radius:8px;padding:10px;font-size:.9rem;width:100%}
+select{margin:7px 0 8px}
+.field{margin:20px 0}
+.check{display:flex;gap:10px;align-items:start;cursor:pointer}
+input[type=checkbox]{width:17px;height:17px;accent-color:var(--accent);flex-shrink:0;margin:2px 0}
+.check .hint{font-weight:400;display:block;margin-top:3px}
+.line{padding-top:17px;border-top:1px solid var(--rule);margin:22px 0 14px}
+#build{display:flex;gap:9px;width:100%;justify-content:center;align-items:center;background:var(--accent);color:#12372f;font-weight:690;padding:13px}
+#status{margin-top:10px;font-size:13px;text-align:center;overflow-wrap:anywhere}
+.entry{padding:14px 0;border-bottom:1px solid var(--rule)}
+.entry:last-child{border-bottom:none;padding-bottom:0}
+.entry .row{gap:12px}
+.entry .name{min-width:0;flex:1}
+.entry .file{overflow-wrap:anywhere;margin:5px 0 0}
+.remove{padding:5px 9px;line-height:1;font-size:22px;background:none;color:#bcc6d0}
+#issues{color:#ffc29e;line-height:1.5;font-size:.86rem;overflow-wrap:anywhere}
+#issues div{margin:7px 0}
+#queue{max-height:425px;overflow:auto}
+#preview{margin:19px 0 0}
+#preview canvas{border-radius:5px;width:100%;height:48px;margin:8px 0 0;display:block}
+#preview>div{display:grid;grid-template-columns:58px 1fr;align-items:center;font-size:12px;color:var(--sub)}
+#preview>div span{padding-top:8px}
+#preview .mini{font-size:11px}
+details{margin-top:18px;border-top:1px solid var(--rule);padding:16px 3px 0}
+summary{cursor:pointer;font-size:15px;font-weight:570}
+details p,ol{font-size:14px;margin:12px 0 0;max-width:800px}
+ol{padding-left:22px}
+li{margin-bottom:8px}li b{color:#e3e9ef}
+code{font-size:13px;background:#223039;padding:2px 5px;border-radius:4px;color:#b0e5dc;overflow-wrap:anywhere}
+footer{color:#8795a7;margin-top:28px;font-size:11px}
+.rainbow{width:124px;height:5px;border-radius:4px;background:linear-gradient(90deg,#fb9874,#e1c46b,#7ed8ae,#6ddcd4,#919cf8,#e289d6)}
+[hidden]{display:none!important}
+@media(max-width:760px){.grid{grid-template-columns:1fr}.panel{padding:17px}main{padding-top:18px}#drop{min-height:180px;padding:18px 10px}h1{margin-top:23px}.badge{font-size:12px}input[type=text],select{font-size:16px}.brand{font-size:14px}footer{flex-wrap:wrap}.lead{font-size:15px}}
+label,.hint,.note,li,summary,.link,#status{font-size:.9rem}
+.link,summary{display:flex;align-items:center;min-height:44px}
+summary{display:list-item;line-height:2.4}
+details{padding:7px 3px;margin-top:10px}
+details p,ol{margin-top:6px}
+.link{touch-action:manipulation}
+input[type=checkbox]{width:21px;height:21px;margin-top:0}
+select{appearance:none;-webkit-appearance:none;padding:11px 38px 11px 12px;min-height:48px;background-image:url("data:image/svg+xml,%3Csvg viewBox='0 0 16 16' xmlns='http://www.w3.org/2000/svg'%3E%3Cpath d='M3 6l5 5 5-5' stroke='%23c0d2de' fill='none' stroke-width='1.7'/%3E%3C/svg%3E");background-position:calc(100% - 14px) center;background-size:16px;background-repeat:no-repeat}
+.label,.micro,footer,.mini{font-size:.75rem}
+#drop{margin:13px 0 0}
+#caption,#issues:not(:empty){margin-top:20px}
+.remove{min-height:44px;min-width:44px}
+#pickText{pointer-events:none}
+@media(max-width:760px){
+main{padding:12px 0 max(25px,env(safe-area-inset-bottom));width:calc(100% - 32px)}
+header{padding:4px 0 13px;gap:6px}.brand{gap:7px}.brand svg{width:28px}
+.lead{font-size:1rem;margin-bottom:18px}h1{font-size:2.25rem;margin:17px 0 7px}
+.grid{grid-template-columns:minmax(0,1fr);gap:14px}.panel{padding:14px 16px 16px;border-radius:16px}
+#drop{padding:18px 12px;gap:5px;min-height:0;margin-top:8px}
+#drop>svg{width:33px;height:30px}#dropTitle{display:none}
+.field{margin:15px 0}.side{padding-top:18px}
+#pick{width:100%;max-width:360px}
+#preview{margin-top:14px}#preview>div{grid-template-columns:52px minmax(0,1fr)}
+#preview canvas{max-width:100%;min-width:0}
+#queue{max-height:280px}
+#queue .row{gap:2px}
+#total{white-space:nowrap}
+.row{gap:6px}.link{font-size:14px}
+#drop:has(~ #caption:not([hidden]))>svg,#drop:has(~ #caption:not([hidden])) .hint{display:none}
+#drop:has(~ #caption:not([hidden])){padding:0;background:none;border:0}
+}
+@media(max-width:375px){.brand .micro,.badge svg{display:none}.panel{padding:13px}.badge{font-size:12px}.link{font-size:14px}h2{font-size:1rem}}
+</style>
+</head>
+<body>
+<main>
+<div id="fallback" class="attention"><strong>Open this page in a browser</strong>
+<p>On iPhone, open the GitHub Pages link in Safari. The Files preview displays the layout but cannot run the converter. On a computer, open index.html in your browser with JavaScript enabled.</p></div>
+<header>
+<div class="brand"><svg width="32" height="32" viewBox="0 0 32 32" fill="none" aria-hidden="true"><path d="M2 22 16 14 30 22 16 30Z" fill="#968af1"/><path d="M2 16 16 8 30 16 16 24Z" fill="#fcab89" stroke="#111821" stroke-width="1.5"/><path d="M2 10 16 2 30 10 16 18Z" fill="#8ce7d3" stroke="#111821" stroke-width="1.5"/></svg>ViceFX <span class="micro">PS5</span></div>
+<div class="badge"><svg width="15" height="16" viewBox="0 0 16 16" fill="none" stroke="#90e7d3" stroke-width="1.4"><rect x="3" y="7" width="10" height="8" rx="2"/><path d="M5 7V5a3 3 0 0 1 6 0v2M8 10v2"/></svg>Files stay on your device</div>
+</header>
+<h1>LUT converter</h1>
+<p class="lead">Convert .cube files and ReShade PNG strips into a ZIP for the WINDYLIGHTING Film menu.</p>
+<div class="grid">
+<section class="panel">
+<div class="row"><h2>Source LUTs</h2><button class="link" id="demo">Try a sample LUT</button><button class="link" id="clear" hidden>Clear all</button></div>
+<div id="drop">
+<svg width="42" height="37" viewBox="0 0 42 37" fill="none" stroke="#90e7d3" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 27v4a3 3 0 0 0 3 3h28a3 3 0 0 0 3-3v-4M21 25V3m-8 8 8-8 8 8"/></svg>
+<h3 id="dropTitle">Select your LUTs</h3>
+<p class="hint" id="filehint">Select one or more files, or drag them here.</p>
+<label id="pick">
+<span id="pickText">Choose files</span>
+<input type="file" multiple id="files" aria-label="Choose files" aria-describedby="filehint">
+</label>
+<span class="hint">Unzip any packs first.</span>
+</div>
+<div id="issues" role="alert" aria-live="polite"></div>
+<div class="row" id="caption" aria-live="polite" hidden><span class="mini" id="count"></span><span class="hint">Edit names below</span></div>
+<div id="queue"></div>
+<div id="preview" hidden><div style="display:block"><span class="mini">Colour check · first LUT</span></div>
+<div><span>Source</span><canvas id="before" width="512" height="48" role="img" aria-label="Original greys and colour swatches"></canvas></div>
+<div><span>Graded</span><canvas id="after" width="512" height="48" role="img" aria-label="Swatches after sampling the converted film"></canvas></div>
+<p class="hint" style="margin-top:9px">Approximate SDR preview at full strength. In-game exposure and HDR can change the result.</p></div>
+</section>
+<section class="panel side">
+<h2>Film pack</h2>
+<div class="field">
+<label for="space">Colour space</label>
+<select id="space"><option value="srgb">sRGB · games and ReShade</option><option value="24">Rec. 709 · gamma 2.4</option><option value="22">Gamma 2.2</option><option value="linear">Linear RGB · SDR</option></select>
+<p class="hint">Use the same colour space as your LUT. For most game presets, keep sRGB.</p>
+</div>
+<label class="check" style="margin-bottom:14px"><input type="checkbox" id="lift"><span>Preserve lifted blacks<span class="hint">Keep faded or tinted shadows. Leave off for deeper blacks.</span></span></label>
+<label class="check"><input type="checkbox" id="include"><span>Include six extra presets<span class="hint">Clear Coast, Golden Hour, Faded Print, Blue Hour, Silver Noir and Neon Nights.</span></span></label>
+<div class="line"><strong id="total">0 films</strong><span class="micro">WF33 · 33³ RGB</span></div>
+<a id="build" role="link" aria-disabled="true" download="ViceFX-Film-Pack.zip"><span id="label">Download ZIP</span></a>
+<button type="button" id="share" hidden>Share ZIP</button>
+<p class="hint" id="sharehelp" hidden>On iPhone, tap Share ZIP and choose Save to Files.</p>
+<p id="status" role="status" aria-live="polite">Each ZIP includes films.json and the .f33 tables.</p>
+</section>
+</div>
+<details id="iphone"><summary>Using an iPhone or iPad</summary><p>Open this page in Safari. Tap <b>Choose files</b>, select <b>Choose File</b> or <b>Browse</b> if prompted, then pick a .cube or ReShade .png file. Tap a ZIP in the Files app to extract it before choosing the LUTs inside.</p>
+<p>Once your film appears, tap <b>Download ZIP</b>. Find the ZIP in Safari’s downloads, or use <b>Share ZIP</b> and <b>Save to Files</b> if offered. If you came from a preview and the controls don’t respond, open this page directly in Safari.</p></details>
+<details><summary>How to install on PS5</summary>
+<ol><li>Extract the ZIP. Back up any existing <code>ps5-fg-film</code> folder. A new <code>films.json</code> replaces the list of films the menu can see.</li>
+<li>Copy the extracted <code>ps5-fg-film</code> folder to <code>/data/viceFx/</code> by FTP in binary mode. Check for <code>/data/viceFx/ps5-fg-film/films.json</code> next to the .f33 files. If your version displays a different path, use that one.</li>
+<li>Reopen <b>WINDYLIGHTING</b> and set <b>Look</b> to <b>OFF</b>. On <b>Film</b>, press X to toggle or use left and right to cycle through presets.</li></ol>
+</details>
+<details><summary>Supported files and colour limits</summary>
+<p>Use standard red-fastest 3D .cube files from 2 to 128 points per axis, or 1D curves with up to 65,536 entries. Combined 1D and 3D files, DOMAIN_MIN, DOMAIN_MAX and input ranges are supported. ReShade strips must be opaque 8-bit RGB or RGBA PNGs, with blue slices arranged horizontally, red across and green down. Examples include 1024 × 32 and 4096 × 64. For a ZIP, extract the LUTs first.</p>
+<p>Use display LUTs with the same input and output curve and full-range values. Camera log, PQ and HLG need separate conversion. The converter samples each LUT on ViceFX’s logarithmic grid and stores half-precision values. Output beyond the display range is clipped. ViceFX’s Film LUT mode protects bright lights and subtracts any black offset. Lifted blacks, unusually bright colours or strong tints can therefore look different. A file name alone cannot identify the intended colour space.</p>
+<p>Choose up to 50 Film LUTs or 38 Colour Films. Including the six built-in presets leaves 48 or 35 slots respectively. Names use up to 27 printable English characters. Renaming changes the menu label only. Your files and settings stay in this tab until you close or reload it.</p>
+</details>
+<footer><span>Unofficial · ViceFX 1.1.1 · PS5</span><div class="rainbow"></div></footer>
+
+</main>
+<script>
+'use strict';
+const $=id=>document.getElementById(id);
+const encoder=new TextEncoder();
+const clamp=x=>Math.max(0,Math.min(x,1));
+function requireOK(test,msg){if(!test)throw Error(msg)}
+const ones=v=>[v,v,v],range=(lo=ones(0),hi=ones(1))=>({lo,hi});
+function parseCube(s){
+ let n=0,m=0,one=null,three=null,dom=range(),hasDom=false,title='',data=null,pos=0,line=0,start=0;
+ const err=msg=>{throw Error('Line '+line+' — '+msg)};
+ while(start<s.length){
+   let k=s.indexOf('\n',start);
+   if(k<0) k=s.length;
+   let t=s.slice(start,k);
+   line++;start=k+1;
+   const hash=t.indexOf('#');if(hash>=0)t=t.slice(0,hash);
+   t=t.trim();if(!t)continue;
+   const f=t.split(/\s+/), key=f[0].toUpperCase();
+   if(key==='TITLE'){title=t.slice(5).trim().replace(/^"|"$/g,'');continue}
+   if(key==='LUT_3D_SIZE'||key==='LUT_1D_SIZE'){
+     if(data)err('Size must precede the table.');
+     const size=Number(f[1]),is3=key==='LUT_3D_SIZE';
+     if(f.length!==2||!Number.isInteger(size)||size<2||size>(is3?128:65536)|| (is3?n:m))err('Invalid or repeated '+key);
+     if(is3)n=size;else m=size;continue;
+   }
+   if(['DOMAIN_MIN','DOMAIN_MAX','LUT_3D_INPUT_RANGE','LUT_1D_INPUT_RANGE'].includes(key)){
+     const v=f.slice(1).map(Number),isDomain=key.startsWith('DOMAIN');
+     if(data || v.length!==(isDomain?3:2)||!v.every(Number.isFinite))err('Invalid '+key);
+     if(isDomain){dom[key==='DOMAIN_MIN'?'lo':'hi']=v;hasDom=true}
+     else if(key==='LUT_3D_INPUT_RANGE')three=range(ones(v[0]),ones(v[1]));
+     else one=range(ones(v[0]),ones(v[1]));
+     continue;
+   }
+   if(!m&&!n)err('Expected a .cube table size.');
+   if(!data)data=new Float32Array(3*(m+n*n*n));
+   if(f.length!==3||pos>=data.length)err('Unexpected row or extra RGB data.');
+   for(let c=0;c<3;c++){
+     data[pos]=Number(f[c]);if(!Number.isFinite(data[pos++]))err('Invalid RGB number.');
+   }
+ }
+ requireOK(data&&data.length===pos,'Incomplete LUT. Found '+pos/3+' RGB rows, expected '+(m+n*n*n)+'.');
+ requireOK(!hasDom||!(m?one:three),'Conflicting domain and input range. Use one range for the first table.');
+ requireOK((m||!one)&&(n||!three),'Input range supplied without its table.');
+ const d1=one||dom,d3=three||(m?range():dom);
+ for(let d of [d1,d3])for(let c=0;c<3;c++)requireOK(d.hi[c]>d.lo[c],'Each input maximum must exceed its minimum.');
+ return {m,n,d1,d3,data,title,info:[m?m+' point 1D':'',n?n+'³ RGB':''].filter(Boolean).join(' + ')};
+}
+async function parsePng(file){
+ const bytes=new DataView(await file.slice(0,30).arrayBuffer());
+ requireOK(bytes.byteLength>=29&&bytes.getUint32(0)===0x89504e47&&bytes.getUint32(4)===0x0d0a1a0a,'Invalid PNG.');
+ const w=bytes.getUint32(16),n=bytes.getUint32(20);
+ requireOK(n>=2&&n<=128&&w===n*n,'Use a horizontal ReShade strip, such as 1024 × 32.');
+ requireOK(bytes.getUint8(24)===8&&[2,6].includes(bytes.getUint8(25)),'Use 8-bit RGB or RGBA PNG.');
+ const bitmap=await createImageBitmap(file,{colorSpaceConversion:'none',premultiplyAlpha:'none',imageOrientation:'from-image'});
+ const cav=document.createElement('canvas');cav.width=w;cav.height=n;
+ const ctx=cav.getContext('2d');ctx.drawImage(bitmap,0,0);bitmap.close();
+ const pixels=ctx.getImageData(0,0,w,n).data;
+ const data=new Float32Array(3*n*n*n);let q=0;
+ for(let b=0;b<n;b++)for(let g=0;g<n;g++)for(let r=0;r<n;r++){
+    const p=(g*w+b*n+r)*4;
+    requireOK(pixels[p+3]===255,'Transparent PNG strips cannot be converted.');
+    for(let c=0;c<3;c++)data[q++]=pixels[p+c]/255;
+ }
+ return {m:0,n,d1:range(),d3:range(),data,title:'',info:n+'³ ReShade'};
+}
+const lerp=(a,b,t)=>a+(b-a)*t;
+function tri(d,base,sx,sy,sz,x,y,z){
+ const a=lerp(d[base],d[base+sx],x),b=lerp(d[base+sy],d[base+sx+sy],x);
+ base+=sz;
+ const e=lerp(d[base],d[base+sx],x),f=lerp(d[base+sy],d[base+sy+sx],x);
+ return lerp(lerp(a,b,y),lerp(e,f,y),z);
+}
+function sampler({m,n,data,d1,d3}){
+ const axis=(v,i,D,size)=>clamp((v-D.lo[i])/(D.hi[i]-D.lo[i]))*(size-1);
+ return function(r,g,b){
+    const col=[r,g,b];
+    if(m)for(let i=0;i<3;i++){
+      const x=axis(col[i],i,d1,m),p=Math.min(m-2,Math.floor(x));
+      col[i]=lerp(data[3*p+i],data[3*(p+1)+i],x-p);
+    }
+    if(n){
+      const [x,y,z]=col.map((v,i)=>axis(v,i,d3,n));
+      const a=Math.min(n-2,Math.floor(x)),d=Math.min(n-2,Math.floor(y)),e=Math.min(n-2,Math.floor(z));
+      const base=3*(m+a+n*(d+n*e));
+      for(let i=0;i<3;i++)col[i]=tri(data,base+i,3,3*n,3*n*n,x-a,y-d,z-e);
+    }
+    return col;
+ };
+}
+const CAP=1.8996491,EPS=1/512,R=12.000352;
+const shape=L=>clamp((Math.log2(Math.min(8,Math.max(0,L))+EPS)+9)/R);
+const unshape=v=>Math.max(0,2**(v*R-9)-EPS);
+const roll=x=>x<=.55?x:.55+.45*Math.tanh((x-.55)/.45);
+const unroll=x=>x<=.55?x:.55+.45*Math.atanh(Math.min(.99999,(x-.55)/.45));
+// The display LUT uses encoded values. The film buffer uses log-shaped light.
+const srgb=x=>x<=.0031308?12.92*x:1.055*x**(1/2.4)-.055;
+const linear=x=>x<=.04045?x/12.92:((x+.055)/1.055)**2.4;
+function curves(space){
+ const gamma=space==='24'?2.4:space==='22'?2.2:1;
+ const encode=space==='srgb'?srgb:v=>v**(1/gamma),decode=space==='srgb'?linear:v=>v**gamma;
+ return [L=>encode(roll(L)),v=>Math.min(CAP,unroll(decode(clamp(v))))];
+}
+function half(x){
+ requireOK(Number.isFinite(x)&&x>=0&&x<=1,'Invalid output node.');
+ if(x===0)return 0;
+ const e=Math.max(-14,Math.floor(Math.log2(x)));
+ const k=x*2**(10-e),j=Math.floor(k),f=k-j;
+ return ((e+14)<<10)+j+(f>.5||(f===.5&&(j&1))?1:0);
+}
+function unpack(u){const exp=u>>>10,man=u&1023;return exp?2**(exp-15)*(1+man/1024):man/16777216}
+function bake(lut,space){
+ return writeWF33(sampler(lut),...curves(space));
+}
+function writeWF33(sample,enc,dec){
+ const axis=Array.from({length:33},(_,i)=>enc(unshape(i/32)));
+ const bytes=new Uint8Array(287512),view=new DataView(bytes.buffer);
+ bytes.set([87,70,51,51]);view.setUint32(4,33,true);view.setFloat32(8,EPS,true);view.setFloat32(12,CAP,true);
+ let ptr=16;
+ for(const b of axis)for(const g of axis)for(const r of axis){
+   const rgb=sample(r,g,b);
+   for(const v of rgb){view.setUint16(ptr,half(shape(dec(v))),true);ptr+=2}
+   view.setUint16(ptr,0x3c00,true);ptr+=2;
+ }
+ requireOK(ptr===bytes.length,'Unexpected output size.');
+ return bytes;
+}
+function previewSampler(bytes,keep=false){
+ const raw=new DataView(bytes.buffer,bytes.byteOffset,bytes.byteLength);
+ const data=Float32Array.from({length:33**3*3},(_,i)=>unpack(raw.getUint16(16+8*Math.floor(i/3)+2*(i%3),true)));
+ const use=sampler({m:0,n:33,d3:range(),data}),black=Array.from(data.slice(0,3),x=>Math.min(.5,unshape(x)));
+ return c=>{
+    const L=c.map(v=>Math.min(CAP,unroll(linear(v)))),max=Math.max(...L);
+    const sh=keep||max<=.25?1:(.25+.55*Math.tanh((max-.25)/.55))/max;
+    const rgb=use(...L.map(x=>shape(x*sh)));
+    if(keep){
+       const vals=rgb.map(unshape),gain=1+Math.max(0,max-CAP)/Math.max(.001,...vals);
+       return vals.map(v=>srgb(roll(v*gain)));
+    }
+    return rgb.map((v,i)=>srgb(roll(Math.max(0,unshape(v)-black[i])*CAP/(CAP-black[i])/sh)));
+ };
+}
+function swatches(canvas,process){
+ const ctx=canvas.getContext('2d');
+ for(let i=0;i<512;i++){
+   const t=i/511;
+   const rgb=[0,4,2].map(n=>.15+.72*clamp(Math.abs((6*t+n)%6-3)-1));
+   for(let j=0;j<2;j++){
+     const c=process(j?rgb:ones(t));ctx.fillStyle='rgb('+c.map(x=>Math.round(255*clamp(x))).join(',')+')';
+     ctx.fillRect(i,j*24,1,24);
+   }
+ }
+}
+const crcTable=Uint32Array.from({length:256},(_,n)=>{for(let j=0;j<8;j++)n=(n&1)?(n>>>1)^0xedb88320:n>>>1;return n>>>0});
+function crc32(a){let r=0xffffffff;for(let v of a)r=(r>>>8)^crcTable[(r^v)&255];return (r^0xffffffff)>>>0}
+function zip(items){
+ const files=[],dir=[];let offset=0,length=0;
+ const now=new Date(),time=(now.getHours()<<11)|(now.getMinutes()<<5)|(now.getSeconds()>>1),
+ date=(Math.max(0,now.getFullYear()-1980)<<9)|((now.getMonth()+1)<<5)|now.getDate();
+ for(const [path,data] of items){
+    const name=encoder.encode(path),a=new Uint8Array(30+name.length),av=new DataView(a.buffer);
+    av.setUint32(0,0x04034b50,true);av.setUint16(4,20,true);av.setUint16(6,2048,true);
+    av.setUint16(10,time,true);av.setUint16(12,date,true);av.setUint32(14,crc32(data),true);
+    av.setUint32(18,data.length,true);av.setUint32(22,data.length,true);av.setUint16(26,name.length,true);a.set(name,30);
+    const b=new Uint8Array(46+name.length),bv=new DataView(b.buffer);
+    bv.setUint32(0,0x02014b50,true);bv.setUint16(4,20,true);b.set(a.subarray(4,30),6);
+    bv.setUint32(42,offset,true);b.set(name,46);
+    files.push(a,data);dir.push(b);length+=b.length;offset+=a.length+data.length;
+ }
+ const end=new Uint8Array(22),ev=new DataView(end.buffer);
+ ev.setUint32(0,0x06054b50,true);ev.setUint16(8,items.length,true);ev.setUint16(10,items.length,true);
+ ev.setUint32(12,length,true);ev.setUint32(16,offset,true);
+ return new Blob([...files,...dir,end],{type:'application/zip'});
+}
+// Optional local presets. Generate on demand to keep the page small on phones.
+const styles = [
+ [59,'Clear Coast',.108,.012,[-.018,.004,.038],[.018,.004,-.013],1.06],
+ [1,'Golden Hour',.14,.038,[-.055,.003,.083],[.266,.031,-.315],1.025],
+ [2,'Faded Print',-.245,-.072,[-.015,.027,.117],[.146,.01,-.205],.77,.00135],
+ [3,'Blue Hour',-.06,.042,[-.32,.071,.276],[.06,.003,-.057],.87,0,.26],
+ [39,'Silver Noir'],
+ [50,'Neon Nights',.125,.057,[-.09,-.006,.294],[.155,-.065,.082],1.185,0,.137]
+];
+const presetData=new Map();
+function builtIn(style){
+ const [id,name,contrast,stops,low,high,sat,black=0,knee=.155]=style;
+ if(presetData.has(id))return presetData.get(id);
+ const meta={id,name,file:String(id).padStart(2,'0')+'-'+name.toUpperCase().replace(/ /g,'-')+'.f33',kind:id===39?'bw':id>=50?'lut':'color',ei:0};
+ const cap=x=>1.29+(CAP-1.29)*Math.tanh(Math.max(0,x-1.29)/(CAP-1.29));
+ const lut=(r,g,b)=>{
+   const max=Math.max(r,g,b),p=(max-Math.min(r,g,b))/Math.max(max,1e-8);
+   let out;
+   if(id===39){
+     const y=.285*r+.635*g+.08*b;
+     out=ones(y*2**(.337*((y-.17)/(y+.17))+.027));
+   }else{
+     const y=.2126*r+.7152*g+.0722*b,m=y/(y+knee);
+     const amount=sat>1?1+(sat-1)*(1-p**3):sat;
+     const bias=contrast*((y-.18)/(y+.18));
+     out=[r,g,b].map((v,i)=>{
+       const tone=(1-m)*low[i]+m*high[i];
+       return black+Math.max(y+(v-y)*amount,0)*2**(stops+tone+bias);
+     });
+     if(id===50){
+        const [a,c,d]=out,pink=Math.max(0,Math.min(a,d)-c),aqua=Math.max(0,Math.min(c,d)-a);
+        out=[a+.19*pink,c+.085*aqua,d+.095*aqua];
+     }
+   }
+   const top=Math.max(...out),gain=Math.min(1,cap(top)/Math.max(top,1e-8));
+   const w=clamp((p-.26)/.56);
+   return out.map(v=>lerp(Math.min(v,cap(v)),v*gain,w*w*(3-2*w)));
+ };
+ const identity=x=>x;
+ const result={meta,body:writeWF33(lut,identity,identity)};
+ presetData.set(id,result);
+ return result;
+}
+const clean=s=>s.normalize('NFKD').replace(/[\u0300-\u036f]/g,'').replace(/[^a-zA-Z0-9_ .+()-]/g,' ').replace(/\s+/g,' ').trim().slice(0,27).trim();
+function safeName(s,names){
+ const name=clean(s)||'Custom LUT';let candidate=name;
+ for(let k=2;names.has(candidate.toUpperCase());k++)candidate=name.slice(0,26-String(k).length).trim()+' '+k;
+ names.add(candidate.toUpperCase());return candidate;
+}
+function makePack(rows,extra,keep=false){
+ const films=[],parts=[],folder='ps5-fg-film/';
+ const names=new Set(),ids=new Set();
+ if(extra)for(const style of styles){
+     const {meta,body}=builtIn(style);
+     films.push(meta);names.add(meta.name.toUpperCase());ids.add(meta.id);
+     parts.push([folder+meta.file,body]);
+ }
+ let slots=(keep?Array.from({length:38},(_,i)=>1+i):[59,...Array.from({length:50},(_,n)=>50+n).filter(v=>v!==59)]).filter(v=>!ids.has(v));
+ requireOK(rows.length<=slots.length,'Too many LUTs for one pack.');
+ for(const [idx,row] of rows.entries()){
+   const id=slots[idx],name=safeName(row.name,names);
+   const file=String(id).padStart(2,'0')+'-'+(name.toUpperCase().replace(/[^A-Z0-9]+/g,'-').slice(0,16).replace(/-+$/,'')||'LUT')+'.f33';
+   requireOK(row.bytes?.length===287512,'Wait for every conversion to complete.');
+   films.push({id,name,file,kind:keep?'color':'lut',ei:0});parts.push([folder+file,row.bytes]);
+ }
+ requireOK(films.length>0,'Choose at least one file.');
+ return zip([[folder+'films.json',encoder.encode(JSON.stringify(films,null,2)+'\n')],...parts]);
+}
+let rows=[],working=false;
+let downloadFile=null,downloadUrl=null,downloadKey=null;
+const tableIDs=new WeakMap();
+let tableSerial=0;
+function tableID(x){ if(!tableIDs.has(x))tableIDs.set(x,++tableSerial);return tableIDs.get(x) }
+// Prepare a real file link before the tap, keeping native download and share gestures intact.
+function refreshDownload(){
+ const a=$('build');
+ const key=a.disabled?null:JSON.stringify([$('include').checked,$('lift').checked,...rows.map(r=>[r.name,tableID(r.bytes)])]);
+ if(key===downloadKey&&key!==null)return;
+ if(downloadUrl){const old=downloadUrl;setTimeout(()=>URL.revokeObjectURL(old),8000)}
+ downloadUrl=null;downloadKey=null;downloadFile=null;
+ a.removeAttribute('href');a.setAttribute('aria-disabled','true');
+ $('share').hidden=true;$('sharehelp').hidden=true;
+ if(!key)return;
+ const blob=makePack(rows,$('include').checked,$('lift').checked);
+ downloadFile=new File([blob],'ViceFX-Film-Pack.zip',{type:'application/zip'});
+ downloadUrl=URL.createObjectURL(downloadFile);
+ a.href=downloadUrl;a.setAttribute('aria-disabled','false');downloadKey=key;
+ try{
+   const shareable=!!navigator.share&&!!navigator.canShare&&navigator.canShare({files:[downloadFile]});
+   $('share').hidden=!shareable;
+   $('sharehelp').hidden=!shareable||!touchDevice;
+ }catch(e){}
+}
+const touchDevice=!!window.matchMedia?.('(pointer:coarse)').matches;
+if(touchDevice)$('filehint').textContent='Pick .cube or ReShade .png files from Files.';
+
+const status=t=>$('status').textContent=t;
+const limit=()=>$('lift').checked?($('include').checked?35:38):($('include').checked?48:50);
+function report(s){const e=document.createElement('div');e.textContent=s;$('issues').append(e)}
+function update(){
+ const n=rows.length,extra=$('include').checked,total=n+(extra?6:0);
+ $('count').textContent=n+' converted';$('caption').hidden=!n;
+ $('clear').hidden=!n&&!$('issues').textContent;$('demo').hidden=!$('clear').hidden;
+ $('total').textContent=total+(total===1?' film':' films');
+ $('pickText').textContent=working?'Converting…':n?'Add more LUTs':'Choose files';
+ $('files').setAttribute('aria-label',$('pickText').textContent);
+ for(const x of ['files','demo','clear','include','space','lift'])$(x).disabled=working;
+ $('queue').inert=working;
+ $('build').disabled=working||!total||n>limit()||rows.some(r=>!r.bytes||!clean(r.name));
+ $('label').textContent=working?'Converting…':'Download ZIP';
+ refreshDownload();
+ if(working)return;
+ if(n>limit())status('Remove '+(n-limit())+' LUTs or change the export options.');
+ else if(rows.some(r=>!clean(r.name)))status('Give each film a name using English letters or numbers.');
+ else status(total?'films.json + '+total+' tables · '+(total*287512/1048576).toFixed(2)+' MiB':'Each ZIP includes films.json and the .f33 tables.');
+}
+function render(){
+ const q=$('queue');q.replaceChildren();
+ for(const row of rows){
+    const card=document.createElement('div');card.className='entry';
+    card.innerHTML='<div class="row"><div class="name"><input aria-label="Film name" type="text" maxlength="27" spellcheck="false"><p class="file micro"></p></div><button type="button" class="remove" title="Remove film">×</button></div>';
+    const input=card.querySelector('input');input.value=row.name;input.setAttribute('aria-label','Film name for '+row.source.name);
+    input.oninput=()=>{row.name=input.value;update()};
+    input.onchange=()=>{row.name=clean(input.value);input.value=row.name;update()};
+    card.querySelector('.file').textContent=row.source.name+' · '+row.info;
+    const remove=card.querySelector('button');remove.setAttribute('aria-label','Remove '+row.source.name);
+    remove.onclick=()=>{rows=rows.filter(r=>r!==row);render()};
+    if(row.warn){const p=document.createElement('p');p.className='note';p.textContent=$('lift').checked?row.warn.replace('This LUT lifts the shadows. Enable “Preserve lifted blacks” to keep that effect.','').trim():row.warn;if(p.textContent)card.append(p)}
+    q.append(card);
+ }
+ $('preview').hidden=!rows.length;
+ if(rows.length){swatches($('before'),x=>x);swatches($('after'),previewSampler(rows[0].bytes,$('lift').checked))}
+ update();
+}
+async function ready(file){
+ requireOK(file.size<=100*1024*1024,'The maximum size is 100 MiB per file.');
+ if(/\.cube$/i.test(file.name))return parseCube((await file.text()).replace(/\r\n?/g,'\n'));
+ if(/\.png$/i.test(file.name))return parsePng(file);
+ throw Error(/\.zip$/i.test(file.name)?'Extract the ZIP and choose the .cube or .png files inside.':'Choose a .cube file or ReShade .png strip.');
+}
+async function convert(files,again=false){
+ if(working||!files.length)return;
+ working=true;$('issues').replaceChildren();update();
+ const curve=$('space').value,old=rows;
+ if(again)rows=[];
+ const names=new Set(rows.map(r=>r.name.toUpperCase()));
+ for(const [idx,source] of files.entries()){
+   if(rows.length>=50){report('The remaining files exceed 50 LUTs. Convert them in a separate pack.');break}
+   status('Reading '+(idx+1)+' of '+files.length+' · '+source.name);
+   await new Promise(done=>setTimeout(done,5));
+   try{
+     const lut=await ready(source),name=again?old[idx].name:safeName(source.name.replace(/\.[^.]+$/,'').replace(/_/g,' '),names);
+     const warnings=[];
+     const floor=sampler(lut)(0,0,0);
+     if(Math.max(...floor)>.04)warnings.push('This LUT lifts the shadows. Enable “Preserve lifted blacks” to keep that effect.');
+     if(/(?:S[-_ ]?Log|V[-_ ]?log|C[-_ ]?Log|log[-_ ]?[Cc0-9]|ARRI|D[-_ ]?Log|BMDfilm|ACES|HLG|ST2084|[ _-]PQ\b|Apple ?Log|log ?to ?rec)/i.test(source.name+' '+lut.title))
+        warnings.push('Check the source. This may be a camera log or HDR transform, which requires a separate colour conversion.');
+     if(lut.data.subarray(lut.n?3*lut.m:0).some(x=>x<-.0001||x>1.0001))warnings.push('Output values outside 0–1 will clip.');
+     rows.push({source,name,bytes:bake(lut,curve),info:lut.info,warn:warnings.join(' ')});
+   }catch(e){report(source.name+' — '+e.message)}
+ }
+ working=false;render();
+}
+$('files').onchange=e=>{const f=Array.from(e.target.files);e.target.value='';convert(f)};
+
+$('include').onchange=update;
+$('lift').onchange=render;
+$('space').onchange=()=>convert(rows.map(r=>r.source),true);
+$('clear').onclick=()=>{rows=[];$('issues').replaceChildren();render()};
+$('demo').onclick=()=>{
+ let cube='TITLE "Amber Sample"\nLUT_3D_SIZE 9\n';
+ for(let b=0;b<9;b++)for(let g=0;g<9;g++)for(let r=0;r<9;r++)cube+=[(r/8)**.88,g/8,.91*(b/8)**1.11].join(' ')+'\n';
+ convert([new File([cube],'Amber Sample.cube')]);
+};
+for(const type of ['dragover','drop'])window.addEventListener(type,e=>e.preventDefault());
+$('drop').ondragover=e=>{e.preventDefault();$('drop').classList.add('over')};
+$('drop').ondragleave=()=>$('drop').classList.remove('over');
+$('drop').ondrop=e=>{e.preventDefault();$('drop').classList.remove('over');convert(Array.from(e.dataTransfer.files))};
+$('build').onclick=e=>{
+ if(!downloadUrl){e.preventDefault();return}
+ status('If prompted, confirm the download. Find the ZIP in your browser’s downloads.');
+};
+$('share').onclick=async()=>{
+ if(!downloadFile)return;
+ try{
+   await navigator.share({files:[downloadFile]});
+   status('Extract the ZIP in Files to see the ps5-fg-film folder.');
+ }catch(e){
+   if(e.name!=='AbortError')status('Sharing is unavailable here. Use Download ZIP in Safari.');
+ }
+};
+render();
+$('fallback').hidden=true;
+</script>
+</body>
+</html>
